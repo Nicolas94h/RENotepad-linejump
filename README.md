@@ -18,6 +18,17 @@ Dark by default. No Copilot, no Bing, no sign-in, no telemetry. Just text.
 
 </div>
 
+> **This is a fork of upstream v0.12.1** that adds a line jump on the command
+> line, for editors and launchers that need "open this file at that line":
+>
+> ```text
+> RENotepad [/A|/W] [/L:<line>] [file]
+> RENotepad -g "file:<line>"        (alias: --goto; VS Code's syntax)
+> ```
+>
+> The caret lands on the start of that line; a line past the end clamps to the
+> last one. Without the switch, the command line behaves as it always did.
+> Everything else is upstream, unchanged.
 ## Why
 
 |  | Windows 10 Notepad | Windows 11 Notepad | RE:Notepad |

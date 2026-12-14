@@ -390,7 +390,7 @@ pub fn create(cmd_show: i32, args: &text::Args) -> Option<()> {
             } else {
                 None
             };
-            a.open_from_command_line(f, forced);
+            a.open_from_command_line(f, forced, args.goto_line);
         }
         if a.settings.check_updates {
             update::check_async(hwnd, false);
@@ -1969,7 +1969,7 @@ impl App {
 
     // ------------------------------------------------------------ files
 
-    fn open_from_command_line(&mut self, arg: &str, forced: Option<Encoding>) {
+    fn open_from_command_line(&mut self, arg: &str, forced: Option<Encoding>, goto_line: Option<u32>) {
         let mut path = std::path::absolute(arg).unwrap_or_else(|_| arg.into());
         if path.is_dir() {
             // A folder (Notepad fails on one) opens in the folder pane.
@@ -1981,14 +1981,18 @@ impl App {
         }
         let p = path.to_string_lossy().into_owned();
         if path.exists() {
-            self.load(&p, forced);
+            if self.load(&p, forced) {
+                self.goto_line_n(goto_line);
+            }
             return;
         }
         let msg = format!("Cannot find the {p} file.\n\nDo you want to create a new file?");
         match dialogs::message_box(self.hwnd, APP_NAME, &msg, &[("&Yes", IDYES), ("&No", IDNO), ("Cancel", IDCANCEL)]) {
             IDYES => match std::fs::File::create(&path) {
                 Ok(_) => {
-                    self.load(&p, forced);
+                    if self.load(&p, forced) {
+                        self.goto_line_n(goto_line);
+                    }
                 }
                 Err(e) => self.error(&format!("{p}\n{e}")),
             },
@@ -2303,15 +2307,25 @@ impl App {
 
     fn goto(&mut self) {
         let (line, _) = self.caret();
+        let max = unsafe { SendMessageW(self.edit(), EM_GETFILELINECOUNT, 0, 0) }.max(1) as u32;
+        if let Some(n) = dialogs::goto_line(self.hwnd, line as u32, max) {
+            self.goto_line_n(Some(n));
+        }
+    }
+
+    /// Put the caret at the start of line `n` (1-based) and scroll it into
+    /// view. A line past the end clamps to the text, as Go to line does.
+    fn goto_line_n(&mut self, line: Option<u32>) {
+        let Some(n) = line else { return };
         let e = self.edit();
         let max = unsafe { SendMessageW(e, EM_GETFILELINECOUNT, 0, 0) }.max(1) as u32;
-        if let Some(n) = dialogs::goto_line(self.hwnd, line as u32, max) {
-            unsafe {
-                let idx = SendMessageW(e, EM_FILELINEINDEX, (n - 1) as usize, 0) as usize;
-                SendMessageW(e, EM_SETSEL, idx, idx as isize);
-                SendMessageW(e, EM_SCROLLCARET, 0, 0);
-            }
+        let n = n.clamp(1, max);
+        unsafe {
+            let idx = SendMessageW(e, EM_FILELINEINDEX, (n - 1) as usize, 0) as usize;
+            SendMessageW(e, EM_SETSEL, idx, idx as isize);
+            SendMessageW(e, EM_SCROLLCARET, 0, 0);
         }
+        self.update_status();
     }
 
     // ------------------------------------------------------------ view

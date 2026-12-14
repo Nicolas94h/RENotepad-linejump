@@ -134,6 +134,10 @@ pub struct Args {
     pub import_recent: bool,
     /// /PinToJumpList file: pin the file to the jump list, no window (RENotepad only).
     pub pin: bool,
+    /// /L:<line>, or -g/--goto file:line: the line the caret starts on (RENotepad only).
+    pub goto_line: Option<u32>,
+    /// -g or --goto was given, so the file may end in a `:line` (RENotepad only).
+    pub goto_arg: bool,
     pub file: Option<String>,
 }
 
@@ -165,6 +169,16 @@ pub fn parse_args(cmdline: &str) -> Args {
             rest = tail.trim_start();
             continue;
         }
+        if let Some((n, tail)) = line_switch(rest) {
+            args.goto_line = Some(n);
+            rest = tail.trim_start();
+            continue;
+        }
+        if let Some(tail) = long_switch(rest, "--goto").or_else(|| long_switch(rest, "-g")) {
+            args.goto_arg = true;
+            rest = tail.trim_start();
+            continue;
+        }
         let lower = rest.get(..2).map(str::to_ascii_lowercase);
         let switch_end = rest.as_bytes().get(2).is_none_or(|c| *c == b' ' || *c == b'\t');
         match lower.as_deref() {
@@ -177,10 +191,40 @@ pub fn parse_args(cmdline: &str) -> Args {
     }
     let file = rest.trim();
     let file = file.strip_prefix('"').map_or(file, |f| f.strip_suffix('"').unwrap_or(f));
+    let (file, line) = if args.goto_arg { split_file_line(file) } else { (file, None) };
+    if args.goto_line.is_none() {
+        args.goto_line = line;
+    }
     if !file.is_empty() {
         args.file = Some(file.to_string());
     }
     args
+}
+
+/// `/L:<line>`: the line to start on. Digits only, and they must follow the
+/// colon, so `/L` alone or `/L:` alone leave the switch unread like any other.
+fn line_switch(rest: &str) -> Option<(u32, &str)> {
+    let head = rest.get(..3)?;
+    if !head.eq_ignore_ascii_case("/l:") {
+        return None;
+    }
+    let tail = rest.get(3..)?;
+    let end = tail.find(|c: char| !c.is_ascii_digit()).unwrap_or(tail.len());
+    let n = tail.get(..end)?.parse().ok()?;
+    Some((n, tail.get(end..)?))
+}
+
+/// `file:line` as VS Code's -g takes it. A Windows path can hold a colon only
+/// as its drive separator, so the last colon is the split when a number follows.
+fn split_file_line(file: &str) -> (&str, Option<u32>) {
+    let Some(i) = file.rfind(':') else { return (file, None) };
+    if i < 2 {
+        return (file, None);
+    }
+    match file.get(i + 1..).and_then(|s| s.trim().parse::<u32>().ok()) {
+        Some(n) if n >= 1 => (file.get(..i).unwrap_or(file), Some(n)),
+        _ => (file, None),
+    }
 }
 
 fn skip_program_name(cmdline: &str) -> &str {
@@ -198,6 +242,47 @@ mod tests {
 
     fn w(s: &str) -> Vec<u16> {
         s.encode_utf16().collect()
+    }
+
+    #[test]
+    fn args_line_switch() {
+        let a = parse_args(r#""C:\Program Files\RENotepad\RENotepad.exe" /L:42 notes.md"#);
+        assert_eq!(a.goto_line, Some(42));
+        assert_eq!(a.file.as_deref(), Some("notes.md"));
+    }
+
+    #[test]
+    fn args_goto_flag_splits_line() {
+        let a = parse_args(r#"RENotepad.exe -g "D:\notes\plan.md:1234""#);
+        assert_eq!(a.goto_line, Some(1234));
+        assert_eq!(a.file.as_deref(), Some(r"D:\notes\plan.md"));
+    }
+
+    #[test]
+    fn args_goto_without_line_or_with_a_non_number() {
+        let a = parse_args(r#"RENotepad.exe --goto D:\notes\plan.md"#);
+        assert_eq!(a.goto_line, None);
+        assert_eq!(a.file.as_deref(), Some(r"D:\notes\plan.md"));
+        let b = parse_args(r#"RENotepad.exe -g .\a:b.txt"#);
+        assert_eq!(b.goto_line, None);
+        assert_eq!(b.file.as_deref(), Some(r".\a:b.txt"));
+    }
+
+    #[test]
+    fn args_without_goto_do_not_split() {
+        let a = parse_args(r#"RENotepad.exe C:\notes\odd:12"#);
+        assert_eq!(a.goto_line, None);
+        assert_eq!(a.file.as_deref(), Some(r"C:\notes\odd:12"));
+    }
+
+    #[test]
+    fn args_line_switch_needs_digits() {
+        assert_eq!(parse_args("RENotepad.exe /L:").goto_line, None);
+        assert_eq!(parse_args("RENotepad.exe /L: notes.md").goto_line, None);
+        let a = parse_args("RENotepad.exe /A /L:7 f.txt");
+        assert_eq!(a.goto_line, Some(7));
+        assert!(a.force_ansi);
+        assert_eq!(a.file.as_deref(), Some("f.txt"));
     }
 
     #[test]
