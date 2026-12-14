@@ -9,8 +9,11 @@
 
 #define AppName "RENotepad"
 #define AppExe "RENotepad.exe"
-#define AppPublisher "Nikko Gonzales"
-#define AppURL "https://github.com/nikkoxgonzales/RENotepad"
+#define AppPublisher "Nicolas94h"
+; This branch is a fork: the update check and these links point at its own
+; releases, so an update never replaces the build with upstream's and drops
+; the line-jump switch. The copyright stays with the original author (MIT).
+#define AppURL "https://github.com/Nicolas94h/RENotepad-linejump"
 #define ExePath AddBackslash(SourcePath) + "..\target\release\" + AppExe
 #ifndef AppVersion
   #define AppVersion GetStringFileInfo(ExePath, "ProductVersion")
@@ -30,7 +33,7 @@ AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}/issues
 AppUpdatesURL={#AppURL}/releases
-AppCopyright=© 2026 {#AppPublisher}. MIT licensed.
+AppCopyright=© 2026 Nikko Gonzales. MIT licensed.
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
