@@ -29,7 +29,6 @@ mod syntax;
 mod text;
 mod theme;
 mod undo;
-mod update;
 
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::System::Environment::GetCommandLineW;

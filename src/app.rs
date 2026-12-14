@@ -8,7 +8,7 @@ use crate::encoding::{self, Encoding};
 use crate::explorer::{self, Explorer};
 use crate::settings::{self, Settings};
 use crate::status::{self, Status};
-use crate::{filedlg, json, jumplist, lines, markdown, muldiv, preview, print, syntax, text, theme, undo, update, wide};
+use crate::{filedlg, json, jumplist, lines, markdown, muldiv, preview, print, syntax, text, theme, undo, wide};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Storage::FileSystem::{ReplaceFileW, REPLACEFILE_IGNORE_MERGE_ERRORS};
@@ -65,8 +65,6 @@ const IDM_ZOOM_RESET: u16 = 42;
 const IDM_STATUS_BAR: u16 = 43;
 const IDM_DARK: u16 = 44;
 const IDM_ABOUT: u16 = 48;
-const IDM_CHECK_UPDATES: u16 = 49;
-const IDM_AUTO_UPDATES: u16 = 50;
 const IDM_IMPORT_PINS: u16 = 51;
 const IDM_PIN: u16 = 52;
 const IDM_CLEAR_RECENT: u16 = 53;
@@ -392,9 +390,6 @@ pub fn create(cmd_show: i32, args: &text::Args) -> Option<()> {
             };
             a.open_from_command_line(f, forced, args.goto_line);
         }
-        if a.settings.check_updates {
-            update::check_async(hwnd, false);
-        }
         // Once: Notepad's recent files seed File › Recent files. The flag is set
         // before the run, so a child that fails or crashes is not run again.
         if !settings::recent_imported() {
@@ -525,9 +520,6 @@ fn build_menus() -> ([HMENU; MENU_COUNT], HMENU) {
 
         let settings = CreatePopupMenu();
         add(settings, IDM_DARK, "&Dark mode");
-        sep(settings);
-        add(settings, IDM_CHECK_UPDATES, "Check for &updates");
-        add(settings, IDM_AUTO_UPDATES, "Check for updates at &startup");
         sep(settings);
         add(settings, IDM_AUTO_FORMAT_JSON, "&Format minified JSON files on open");
         sep(settings);
@@ -975,35 +967,6 @@ impl App {
         dialogs::message_box(self.hwnd, "Import pinned files from Notepad", &text, &[("OK", IDOK)]);
     }
 
-    fn update_result(&mut self, outcome: update::Outcome, manual: bool) {
-        use update::Outcome::*;
-        let current = update::current();
-        if manual {
-            self.set_message("");
-        }
-        match (outcome, manual) {
-            (Available { version, .. }, false) => {
-                // Clicking it runs the check from the menu, which offers the download.
-                self.set_message(&format!("Update available: {version}"));
-                self.status.link = true;
-            }
-            (Available { version, url }, true) => {
-                let text = format!("{APP_NAME} {version} is available. You have {current}.\n\nThe download page has the installer and the portable version.");
-                if dialogs::message_box(self.hwnd, "Update available", &text, &[("&Download", IDOK), ("Later", IDCANCEL)]) == IDOK {
-                    open_url(self.hwnd, &url);
-                }
-            }
-            (UpToDate, true) => {
-                let text = format!("You're up to date. {APP_NAME} {current} is the latest version.");
-                dialogs::message_box(self.hwnd, "Check for updates", &text, &[("OK", IDOK)]);
-            }
-            (Failed(e), true) => {
-                let text = format!("Couldn't check for updates.\n\n{e}");
-                dialogs::message_box(self.hwnd, "Check for updates", &text, &[("OK", IDOK)]);
-            }
-            _ => {}
-        }
-    }
 
     fn sel(&self) -> (usize, usize) {
         let (mut s, mut e) = (0u32, 0u32);
@@ -2571,7 +2534,6 @@ impl App {
             ck(IDM_SYNTAX, self.settings.syntax);
             ck(IDM_STATUS_BAR, self.settings.status_bar);
             ck(IDM_DARK, self.settings.dark);
-            ck(IDM_AUTO_UPDATES, self.settings.check_updates);
             ck(IDM_AUTO_FORMAT_JSON, self.settings.format_json);
             ck(IDM_FOLDER_PANE, self.pane_on());
         }
@@ -2690,11 +2652,6 @@ impl App {
                 }
                 IDM_DARK => self.toggle_dark(),
                 IDM_ABOUT => dialogs::about(self.hwnd),
-                IDM_CHECK_UPDATES | status::MESSAGE_CLICKED => {
-                    self.set_message("Checking for updates…");
-                    update::check_async(self.hwnd, true);
-                }
-                IDM_AUTO_UPDATES => self.settings.check_updates = !self.settings.check_updates,
                 IDM_AUTO_FORMAT_JSON => self.settings.format_json = !self.settings.format_json,
                 IDM_IMPORT_PINS => {
                     self.set_message("Importing Notepad's pinned files…");
@@ -3208,11 +3165,6 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_INITMENUPOPUP => {
             a.init_menu(wparam as HMENU);
-            0
-        }
-        update::WM_UPDATE_RESULT => {
-            let outcome = *Box::from_raw(lparam as *mut update::Outcome);
-            a.update_result(outcome, wparam != 0);
             0
         }
         jumplist::WM_JUMPLIST_RESULT => {

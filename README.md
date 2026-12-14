@@ -28,7 +28,9 @@ Dark by default. No Copilot, no Bing, no sign-in, no telemetry. Just text.
 >
 > The caret lands on the start of that line; a line past the end clamps to the
 > last one. Without the switch, the command line behaves as it always did.
-> Everything else is upstream, unchanged.
+>
+> The update check is gone: no WinHTTP, no `api.github.com`, no network code at
+> all. Everything else is v0.12.1, unchanged.
 ## Why
 
 |  | Windows 10 Notepad | Windows 11 Notepad | RE:Notepad |
@@ -265,18 +267,16 @@ jump list that still exist. That happens once; Notepad's list is only read.
 
 ## Updates and privacy
 
-RENotepad never sends anything about you or your files anywhere. Its one
-network request is the update check:
-- What it sends: a single HTTPS request to GitHub's public API asking for this
-  project's latest release. The request carries no data except the app's name
-  and version.
-- When it runs: at startup, in the background.
-- What you see: a short notice in the status bar only when a newer version
-  exists. Click the notice, or use *Settings › Check for updates*, to see the
-  details and the download link.
-- How to turn it off: *Settings › Check for updates at startup*.
+This build has **no network code at all**. The upstream update check was
+removed from the source along with the WinHTTP import, so there is nothing to
+turn off and nothing that can phone home:
 
-RENotepad never downloads or installs anything by itself.
+- no update check, no telemetry, no download, no HTTP client;
+- `Settings › Check for updates` is gone with it;
+- to move to a newer build, replace the exe by hand.
+
+RENotepad never sends anything about you or your files anywhere, because it
+cannot.
 
 ## Performance
 
@@ -363,7 +363,6 @@ pwsh tests/ui/preview.ps1    # Markdown preview
 pwsh tests/ui/folderpane.ps1 # folder pane (shows a normal window: the rename needs focus)
 pwsh tests/ui/recent.ps1     # File > Recent files (on made-up jump lists only)
 pwsh tests/ui/scrollbars.ps1 # scrollbar fitting while the window resizes
-pwsh tests/ui/update.ps1     # update check (needs the internet)
 pwsh tests/ui/pins.ps1       # importing Notepad's pins (on made-up jump lists only)
 pwsh tests/ui/installer.ps1  # install, reinstall, uninstall (only if not installed)
 pwsh tests/ui/shot.ps1 -Out shot.png  # a screenshot, without taking focus
@@ -384,7 +383,6 @@ count goes up.
 - `src/content_dialog.rs`: the Windows 11 dialog (card, accent button, dimmed
   owner).
 - `src/dialogs.rs`: Find/Replace, the message box, Go to line, About.
-- `src/update.rs`: the update check.
 - `src/jumplist.rs`: the taskbar identity, the jump list and the imports from
   Notepad.
 - `src/markdown.rs`, `src/preview.rs`: the Markdown preview (Markdown to RTF,
